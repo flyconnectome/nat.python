@@ -103,6 +103,18 @@ test_that("rids2pyint accepts lists, factors and empty ids", {
   }
 })
 
+test_that("rids2pyint rejects ids that cannot be converted exactly", {
+  # one more than the largest int64, then doubles that may have been rounded
+  bad <- list(c("123", NA, "456"), c(1, NA), bit64::as.integer64(c("1", NA)),
+              c("1", ""), c("1", "DNa02"), c("1", "1e5"),
+              c("1", "9223372036854775808"), c(1, 1.5), c(1, 2^53), c(1, Inf))
+  for (x in bad)
+    for (usefile in c(FALSE, TRUE))
+      expect_error(rids2pyint(x, usefile = usefile),
+                   "1 of [23] ids are missing or cannot .* element 2")
+  expect_error(rids2pyint(NA), "1 of 1 ids are missing")
+})
+
 test_that("rids2pyint passes through arrays from any numpy import", {
   skip_if_no_module("numpy")
   np <- reticulate::import("numpy", convert = FALSE)

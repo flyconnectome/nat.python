@@ -90,6 +90,10 @@ pyids2bit64 <- function(x, as_character = TRUE) {
 #'   numeric) into a Python list of ints or a numpy `int64` array, via a
 #'   64-bit-exact path.
 #'
+#' @details It is an error if any id is missing or cannot be converted exactly.
+#'   The latter includes `numeric` ids of 2^53 or more, since these may already
+#'   have been rounded to a different id.
+#'
 #' @param x R ids as a character, `bit64::integer64`, integer or numeric vector,
 #'   or a numpy array (passed through).
 #' @param numpyarray If `TRUE`, return a numpy array; otherwise (the default) a
@@ -124,7 +128,7 @@ rids2pyint <- function(x, numpyarray = FALSE, usefile = NA) {
   if (isTRUE(numpyarray)) npa else reticulate::py_call(npa$tolist)
 }
 
-#' Convert R ids to integer64
+#' Convert R ids to integer64, stopping if any cannot be converted exactly
 #'
 #' @details Going through `integer64` matters for doubles, since
 #'   `as.character(1e5)` is `"1e+05"`, which numpy reads as 1.
@@ -132,8 +136,25 @@ rids2pyint <- function(x, numpyarray = FALSE, usefile = NA) {
 rids2int64 <- function(x) {
   if (is.list(x))
     x <- unlist(lapply(x, function(id) as.character(rids2int64(id))))
-  if (!is.numeric(x)) x <- as.character(x)
-  bit64::as.integer64(x)
+  if (bit64::is.integer64(x)) {
+    ids <- x
+  } else if (is.numeric(x)) {
+    # doubles of 2^53 or more may already have been rounded to another id
+    x[which(x != trunc(x) | abs(x) >= 2^53)] <- NA
+    ids <- bit64::as.integer64(x)
+  } else {
+    x <- as.character(x)
+    x[!grepl("^\\s*[+-]?[0-9]+\\s*$", x, perl = TRUE)] <- NA
+    x[int64_overflows(x)] <- NA
+    ids <- bit64::as.integer64(x)
+  }
+  bad <- which(is.na(ids))
+  if (length(bad) > 0)
+    stop(length(bad), " of ", length(ids), " ids are missing or cannot be ",
+         "converted exactly to a 64-bit integer, starting with element ",
+         bad[1], ". Use character or integer64 for ids of 2^53 or more.",
+         call. = FALSE)
+  ids
 }
 
 #' Convert 64-bit integer ids to raw bytes

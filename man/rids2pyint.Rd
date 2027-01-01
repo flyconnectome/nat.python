@@ -26,6 +26,11 @@ Converts R ids (character, \code{bit64::integer64}, integer or
 numeric) into a Python list of ints or a numpy \code{int64} array, via a
 64-bit-exact path.
 }
+\details{
+It is an error if any id is missing or cannot be converted exactly.
+The latter includes \code{numeric} ids of 2^53 or more, since these may already
+have been rounded to a different id.
+}
 \examples{
 \dontrun{
 rids2pyint(c("720575940621039145", "720575940626877799"))
