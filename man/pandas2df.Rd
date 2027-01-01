@@ -54,8 +54,9 @@ where reticulate is faithful, and reserves \code{bit64::integer64} for values
 base R cannot hold exactly -- see \code{bigint}.
 \item \code{object} columns whose cells are all scalar (or \code{NA}) are flattened from a
 list of length-1 vectors to an atomic vector, with integer-valued cells
-read as strings so 64-bit ids round-trip. Columns with list, tuple or
-dict cells (e.g. multi-select values) are left as lists.
+read as strings so 64-bit ids round-trip. Columns of Python
+\code{True}/\code{False} become logical. Columns with list, tuple or dict cells
+(e.g. multi-select values) are left as lists.
 \item Integers inside list, tuple, dict and array cells keep their value. When
 any is too big for an R \code{integer}, all the integers in the column (or
 under the same dict key) become \code{double}, or \code{character} from 2^53. They

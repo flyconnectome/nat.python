@@ -21,8 +21,9 @@
 #'     base R cannot hold exactly -- see `bigint`.
 #'   * `object` columns whose cells are all scalar (or `NA`) are flattened from a
 #'     list of length-1 vectors to an atomic vector, with integer-valued cells
-#'     read as strings so 64-bit ids round-trip. Columns with list, tuple or
-#'     dict cells (e.g. multi-select values) are left as lists.
+#'     read as strings so 64-bit ids round-trip. Columns of Python
+#'     `True`/`False` become logical. Columns with list, tuple or dict cells
+#'     (e.g. multi-select values) are left as lists.
 #'   * Integers inside list, tuple, dict and array cells keep their value. When
 #'     any is too big for an R `integer`, all the integers in the column (or
 #'     under the same dict key) become `double`, or `character` from 2^53. They
@@ -224,9 +225,11 @@ pandas2df_inmem <- function(df, tibble = FALSE, bigint = "auto") {
 }
 
 # Rewrite the object columns that reticulate would otherwise get wrong, returning
-# a new DataFrame (or `df` itself when there is nothing to change): it cuts
-# Python ints inside list, tuple or dict cells down to their low 32 bits, without
-# a warning, and rounds 64-bit ints inside numpy array cells.
+# a new DataFrame (or `df` itself when there is nothing to change):
+#   * it cuts Python ints inside list, tuple or dict cells down to their low 32
+#     bits, without a warning, and rounds 64-bit ints inside numpy array cells
+#   * it gives a list for True/False cells, which are then hard to tell from the
+#     strings "True" and "False"
 # Columns are handled by position, as labels need not be unique or strings.
 pandas_prepare_objects <- local({
   prepare <- NULL
@@ -304,10 +307,12 @@ def prepare(df):
         if dtype != object: continue
         x = df.iloc[:, i]
         kind = pd.api.types.infer_dtype(x, skipna=True)
-        if not kind.startswith('mixed'): continue
-        cells = x.tolist()
-        if boxes.isdisjoint(map(type, cells)) or not has_big_ints(cells): continue
-        changed[i] = pd.Series(exact_ints(cells), index=x.index, dtype=object).array
+        if kind == 'boolean':
+            changed[i] = x.array.astype('boolean')
+        elif kind.startswith('mixed'):
+            cells = x.tolist()
+            if boxes.isdisjoint(map(type, cells)) or not has_big_ints(cells): continue
+            changed[i] = pd.Series(exact_ints(cells), index=x.index, dtype=object).array
     if not changed: return df
     out = df.copy(deep=False)
     out.columns = range(df.shape[1])

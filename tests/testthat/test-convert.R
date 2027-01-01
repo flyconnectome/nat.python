@@ -369,3 +369,22 @@ df = pd.DataFrame({'s': ['u', 'v'], 'l': [[2**60], [1]], 'i': [2**60, 1],
   expect_s3_class(out$d, "POSIXct")
   expect_identical(pandas2df(df, keep_index = TRUE)$key, c(7L, 7L))
 })
+
+test_that("pandas2df converts object columns of True/False to logical", {
+  skip_if_no_module("pandas")
+  x <- function(cells) pandas2df(object_df(cells))$x
+  expect_identical(x("[True, None, False]"), c(TRUE, NA, FALSE))
+  expect_identical(x("[True, float('nan')]"), c(TRUE, NA))
+  expect_identical(x("[True, False]"), c(TRUE, FALSE))
+  expect_identical(x("[np.bool_(True), pd.NA]"), c(TRUE, NA))
+  # text and mixed columns are not logical
+  expect_identical(x("['True', 'False', None]"), c("True", "False", NA))
+  expect_identical(x("[True, 'x']"), c("True", "x"))
+
+  # pandas copies `attrs` to each column, and joining columns compares them
+  df <- reticulate::py_run_string(local = TRUE, convert = FALSE, "
+import numpy as np, pandas as pd
+df = pd.DataFrame({'i': [1, 2], 'x': pd.Series([True, None], dtype=object)})
+df.attrs['resolution'] = np.array([4, 4, 40])")$df
+  expect_identical(pandas2df(df), data.frame(i = 1:2, x = c(TRUE, NA)))
+})

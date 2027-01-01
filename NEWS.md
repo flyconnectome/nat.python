@@ -8,6 +8,8 @@
   were rounded from 2^53, and those in lists were an error from 2^63. They now
   come back as `double`, or as `character` from 2^53. This applies to the default
   in-memory conversion, not to `use_arrow = TRUE`.
+* `pandas2df()` returns `object` columns of Python `True`/`False` as logical,
+  with `NA` for blanks. They used to come back as the text `"True"`/`"False"`.
 
 # nat.python 0.3.0
 
