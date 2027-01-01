@@ -74,3 +74,51 @@ test_that("rids2pyint round-trips R ids back through pyids2bit64", {
   # a numpy array passed in is returned as-is
   expect_identical(pyids2bit64(rids2pyint(arr, numpyarray = TRUE)), ids)
 })
+
+test_that("rids2pyint sends round numeric ids exactly", {
+  skip_if_no_module("numpy")
+  # as.character() writes the round ids here as 1e+05, 3e+09 and 1e+15
+  ids <- c(100001, 1e5, 100002, 3e9, 1e15, 1e15 + 1)
+  want <- c("100001", "100000", "100002", "3000000000", "1000000000000000",
+            "1000000000000001")
+  for (usefile in c(FALSE, TRUE)) {
+    arr <- rids2pyint(ids, numpyarray = TRUE, usefile = usefile)
+    expect_identical(pyids2bit64(arr), want)
+  }
+  expect_identical(as.character(reticulate::py_str(rids2pyint(1e5))),
+                   "[100000]")
+})
+
+test_that("rids2pyint accepts lists, factors and empty ids", {
+  skip_if_no_module("numpy")
+  big <- "720575940621039145"
+  for (usefile in c(FALSE, TRUE)) {
+    f <- function(x)
+      pyids2bit64(rids2pyint(x, numpyarray = TRUE, usefile = usefile))
+    expect_identical(f(list(1e5, big, bit64::as.integer64(big))),
+                     c("100000", big, big))
+    expect_identical(f(factor(c("456", "123"))), c("456", "123"))
+    expect_identical(f(character()), character())
+    expect_identical(f(NULL), character())
+  }
+})
+
+test_that("rids2pyint rejects ids that cannot be converted exactly", {
+  # one more than the largest int64, then doubles that may have been rounded
+  bad <- list(c("123", NA, "456"), c(1, NA), bit64::as.integer64(c("1", NA)),
+              c("1", ""), c("1", "DNa02"), c("1", "1e5"),
+              c("1", "9223372036854775808"), c(1, 1.5), c(1, 2^53), c(1, Inf))
+  for (x in bad)
+    for (usefile in c(FALSE, TRUE))
+      expect_error(rids2pyint(x, usefile = usefile),
+                   "1 of [23] ids are missing or cannot .* element 2")
+  expect_error(rids2pyint(NA), "1 of 1 ids are missing")
+})
+
+test_that("rids2pyint passes through arrays from any numpy import", {
+  skip_if_no_module("numpy")
+  np <- reticulate::import("numpy", convert = FALSE)
+  arr <- np$array(c("123", "456"), dtype = "int64")
+  expect_identical(pyids2bit64(rids2pyint(arr, numpyarray = TRUE)),
+                   c("123", "456"))
+})

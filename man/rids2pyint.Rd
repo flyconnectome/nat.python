@@ -7,8 +7,8 @@
 rids2pyint(x, numpyarray = FALSE, usefile = NA)
 }
 \arguments{
-\item{x}{R ids in any form coercible to \code{bit64::integer64}, or a numpy array
-(passed through).}
+\item{x}{R ids as a character, \code{bit64::integer64}, integer or numeric vector,
+or a numpy array (passed through).}
 
 \item{numpyarray}{If \code{TRUE}, return a numpy array; otherwise (the default) a
 Python list of ints.}
@@ -25,6 +25,11 @@ A Python list of ints, or a numpy \code{int64} array when
 Converts R ids (character, \code{bit64::integer64}, integer or
 numeric) into a Python list of ints or a numpy \code{int64} array, via a
 64-bit-exact path.
+}
+\details{
+It is an error if any id is missing or cannot be converted exactly.
+The latter includes \code{numeric} ids of 2^53 or more, since these may already
+have been rounded to a different id.
 }
 \examples{
 \dontrun{
