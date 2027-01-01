@@ -113,6 +113,14 @@ is_pandas_dataframe <- function(x) {
 pandas2df_inmem <- function(df, tibble = FALSE, bigint = "auto") {
   if (!is_pandas_dataframe(df))
     stop("`df` must be a pandas DataFrame.", call. = FALSE)
+  if (!pandas_has_simple_labels(df)) {
+    # the names that reticulate gives these columns
+    labels <- names(pandas_py_to_r_frame(pandas_set_labels(df, nrow = 0L)))
+    res <- pandas2df_inmem(pandas_set_labels(df, make.unique(labels)),
+                           tibble = tibble, bigint = bigint)
+    names(res) <- labels
+    return(res)
+  }
   df <- pandas_prepare_objects(df)
   dtypes <- pandas_dataframe_dtypes(df)
   # Row count from the *original* frame: once the fast path filters columns out
@@ -129,7 +137,10 @@ pandas2df_inmem <- function(df, tibble = FALSE, bigint = "auto") {
   # we run it first and filter those columns out of the frame handed to py_to_r.
   # Columns the fast path declines (returns NULL -- an all-NA column) stay in
   # the py_to_r pass and keep their native R type.
-  int_cols <- names(dtypes)[tolower(dtypes) %in% c("int64", "uint64")]
+  # Arrow-backed columns are included as reticulate makes those with missing
+  # values double, which rounds large ids.
+  int_cols <- grep("^u?int64(\\[pyarrow\\])?$", tolower(dtypes))
+  int_cols <- names(dtypes)[int_cols]
   fast_int <- list()
   for (col in int_cols) {
     conv <- classify_integer_strings(
@@ -222,6 +233,25 @@ pandas2df_inmem <- function(df, tibble = FALSE, bigint = "auto") {
   res <- splice_fast_int(res)
   attr(res, "pandas.index") <- NULL
   res
+}
+
+# Are all of the column labels different strings? Below we look up columns by
+# name, which goes wrong for labels such as the number 0 or repeated labels.
+pandas_has_simple_labels <- function(df) {
+  check <- reticulate::py_eval(
+    "lambda df: df.columns.is_unique and all(type(x) is str for x in df.columns)",
+    convert = FALSE)
+  isTRUE(reticulate::py_to_r(reticulate::py_call(check, df)))
+}
+
+# A new DataFrame with the first `nrow` rows (default all) and, if given, new
+# column labels. `df` itself is not changed.
+pandas_set_labels <- function(df, labels = NULL, nrow = NULL) {
+  set_labels <- reticulate::py_eval(
+    "lambda df, labels, n: df.iloc[:n] if labels is None else df.iloc[:n].set_axis(labels, axis=1)",
+    convert = FALSE)
+  reticulate::py_call(set_labels, df, if (!is.null(labels)) as.list(labels),
+                      nrow)
 }
 
 # Rewrite the object columns that reticulate would otherwise get wrong, returning
@@ -478,6 +508,12 @@ pandas_series_character_values <- function(series) {
   # int64 rescue in pandas2df_inmem() then collapses the whole column to NA.
   # astype("str") stringifies the integer cells exactly and renders missing
   # cells as "<NA>", which the isna() mask below turns into NA.
+  # Arrow integers with missing values are also upcast by astype("str"), so they
+  # need to become nullable Int64 / UInt64 first.
+  dtype <- tolower(reticulate::py_str(series$dtype))
+  if (grepl("^u?int[0-9]+\\[pyarrow\\]$", dtype))
+    series <- reticulate::py_call(
+      series$astype, if (startsWith(dtype, "u")) "UInt64" else "Int64")
   vals <- try(py_to_r_if_needed(
     reticulate::py_call(series$astype, "str")$tolist()), silent = TRUE)
   if (inherits(vals, "try-error"))
