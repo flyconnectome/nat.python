@@ -70,9 +70,18 @@ individual columns:
 
 - `object` columns whose cells are all scalar (or `NA`) are flattened
   from a list of length-1 vectors to an atomic vector, with
-  integer-valued cells read as strings so arbitrary-precision Python
-  ints round-trip. Genuine list-valued columns (e.g. multi-select
-  values) are left intact.
+  integer-valued cells read as strings so 64-bit ids round-trip. Columns
+  of Python `True`/`False` become logical. Columns with list, tuple or
+  dict cells (e.g. multi-select values) are left as lists.
+
+- Integers inside list, tuple, dict and array cells keep their value.
+  When any is too big for an R `integer`, all the integers in the column
+  (or under the same dict key) become `double`, or `character` from
+  2^53. They are never
+  [`bit64::integer64`](https://bit64.r-lib.org/reference/bit64-package.html),
+  whatever `bigint` says, because
+  [`unlist()`](https://rdrr.io/r/base/unlist.html) drops that class and
+  leaves meaningless numbers.
 
 - datetime columns are normalised to `POSIXct` in UTC.
 
