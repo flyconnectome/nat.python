@@ -245,3 +245,17 @@ test_that("pandas2df converts Arrow-backed integer id columns", {
   expect_s3_class(out$id, "integer64")
   expect_identical(as.character(out$id), ids)
 })
+
+# A DataFrame with one object column `x`, from the Python source of its cells.
+object_df <- function(cells) {
+  reticulate::py_run_string(local = TRUE, convert = FALSE, paste0("
+import numpy as np, pandas as pd
+df = pd.DataFrame({'x': pd.Series(", cells, ", dtype=object)})"))$df
+}
+
+test_that("pandas2df returns dicts with a single key as lists", {
+  skip_if_no_module("pandas")
+  # not the Python text of each dict
+  expect_identical(pandas2df(object_df("[{'id': 5}, None]"))$x,
+                   list(list(id = 5L), NULL))
+})

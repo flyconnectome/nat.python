@@ -1,5 +1,8 @@
 # nat.python 0.3.0.9000 (development version)
 
+* `pandas2df()` returns a column of dicts with a single key as a list. It used to
+  give the Python text of each dict, e.g. `"{'id': 5}"`.
+
 # nat.python 0.3.0
 
 * `simple_python()` now pins the managed environment's Python interpreter to a

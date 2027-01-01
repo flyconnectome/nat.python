@@ -54,8 +54,8 @@ where reticulate is faithful, and reserves \code{bit64::integer64} for values
 base R cannot hold exactly -- see \code{bigint}.
 \item \code{object} columns whose cells are all scalar (or \code{NA}) are flattened from a
 list of length-1 vectors to an atomic vector, with integer-valued cells
-read as strings so arbitrary-precision Python ints round-trip. Genuine
-list-valued columns (e.g. multi-select values) are left intact.
+read as strings so 64-bit ids round-trip. Columns with list, tuple or
+dict cells (e.g. multi-select values) are left as lists.
 \item datetime columns are normalised to \code{POSIXct} in UTC.
 \item pandas extension-array columns that reticulate leaves unconverted -- most
 importantly pandas 3.0's default Arrow-backed string dtype -- are

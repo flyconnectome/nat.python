@@ -21,8 +21,8 @@
 #'     base R cannot hold exactly -- see `bigint`.
 #'   * `object` columns whose cells are all scalar (or `NA`) are flattened from a
 #'     list of length-1 vectors to an atomic vector, with integer-valued cells
-#'     read as strings so arbitrary-precision Python ints round-trip. Genuine
-#'     list-valued columns (e.g. multi-select values) are left intact.
+#'     read as strings so 64-bit ids round-trip. Columns with list, tuple or
+#'     dict cells (e.g. multi-select values) are left as lists.
 #'   * datetime columns are normalised to `POSIXct` in UTC.
 #'   * pandas extension-array columns that reticulate leaves unconverted -- most
 #'     importantly pandas 3.0's default Arrow-backed string dtype -- are
@@ -180,7 +180,7 @@ pandas2df_inmem <- function(df, tibble = FALSE, bigint = "auto") {
   # caveclient's get_l2data_table uses for declared-scalar columns when
   # mixed with array-valued ones). Detect that case and flatten to an atomic
   # vector. For integer-valued cells we read via series.map(str).tolist() so
-  # arbitrary-precision Python ints round-trip without int32 truncation.
+  # 64-bit Python ints round-trip without int32 truncation.
   object_cols <- names(dtypes)[tolower(dtypes) == "object"]
   for (col in intersect(object_cols, names(res))) {
     x <- res[[col]]
@@ -310,16 +310,18 @@ pandas_object_series_to_vector <- function(series, bigint = "auto",
                          bigint = bigint, col = col)
 }
 
-# TRUE if any non-missing cell of this pandas object Series is itself a
-# python list or tuple, e.g. a seatable multi-select value such as
-# ['AB', 'CD']. Runs entirely on the python side (no R callback per cell)
-# for speed; the lambda is built lazily and cached across calls.
+# TRUE if any non-missing cell of this pandas object Series is itself a list,
+# tuple, dict or array, e.g. a seatable multi-select value such as ['AB', 'CD'].
+# Runs entirely on the python side (no R callback per cell) for speed; the lambda
+# is built lazily and cached across calls.
 pandas_series_has_list_cells <- local({
   checker <- NULL
   function(series) {
     if (is.null(checker))
-      checker <<- reticulate::py_eval(
-        "lambda s: bool(any(isinstance(v, (list, tuple)) for v in s.dropna()))",
+      checker <<- reticulate::py_eval(paste0(
+        "lambda s, box=(list, tuple, dict, __import__('numpy').ndarray): ",
+        "any(isinstance(v, box) and getattr(v, 'ndim', 1) != 0 ",
+        "for v in s.dropna())"),
         convert = FALSE)
     isTRUE(reticulate::py_to_r(reticulate::py_call(checker, series)))
   }
