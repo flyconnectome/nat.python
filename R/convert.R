@@ -23,6 +23,11 @@
 #'     list of length-1 vectors to an atomic vector, with integer-valued cells
 #'     read as strings so 64-bit ids round-trip. Columns with list, tuple or
 #'     dict cells (e.g. multi-select values) are left as lists.
+#'   * Integers inside list, tuple, dict and array cells keep their value. When
+#'     any is too big for an R `integer`, all the integers in the column (or
+#'     under the same dict key) become `double`, or `character` from 2^53. They
+#'     are never `bit64::integer64`, whatever `bigint` says, because `unlist()`
+#'     drops that class and leaves meaningless numbers.
 #'   * datetime columns are normalised to `POSIXct` in UTC.
 #'   * pandas extension-array columns that reticulate leaves unconverted -- most
 #'     importantly pandas 3.0's default Arrow-backed string dtype -- are
@@ -107,6 +112,7 @@ is_pandas_dataframe <- function(x) {
 pandas2df_inmem <- function(df, tibble = FALSE, bigint = "auto") {
   if (!is_pandas_dataframe(df))
     stop("`df` must be a pandas DataFrame.", call. = FALSE)
+  df <- pandas_prepare_objects(df)
   dtypes <- pandas_dataframe_dtypes(df)
   # Row count from the *original* frame: once the fast path filters columns out
   # of df_slow, an all-fast frame yields a 0-column res whose nrow() would read
@@ -216,6 +222,102 @@ pandas2df_inmem <- function(df, tibble = FALSE, bigint = "auto") {
   attr(res, "pandas.index") <- NULL
   res
 }
+
+# Rewrite the object columns that reticulate would otherwise get wrong, returning
+# a new DataFrame (or `df` itself when there is nothing to change): it cuts
+# Python ints inside list, tuple or dict cells down to their low 32 bits, without
+# a warning, and rounds 64-bit ints inside numpy array cells.
+# Columns are handled by position, as labels need not be unique or strings.
+pandas_prepare_objects <- local({
+  prepare <- NULL
+  function(df) {
+    if (is.null(prepare))
+      prepare <<- reticulate::py_run_string(local = TRUE, convert = FALSE, "
+def prepare(df):
+    from collections import OrderedDict
+    from itertools import chain
+    from numbers import Integral
+    import numpy as np
+    import pandas as pd
+
+    # Exact types: reticulate leaves subclasses such as namedtuple unconverted
+    lists, dicts = (list, tuple), (dict, OrderedDict)
+    boxes = {*lists, *dicts, np.ndarray}
+
+    def is_int(kind):
+        return issubclass(kind, Integral) and kind is not bool
+
+    def has_big_ints(cells):
+        # is any int 2^31 or more? Goes down one level of nesting at a time, as
+        # that is much faster than visiting each cell. The limit on depth is for
+        # lists that contain themselves.
+        for depth in range(1000):
+            kinds = set(map(type, cells))
+            ints = [v for v in cells if is_int(type(v))] if any(map(is_int, kinds)) else []
+            arrays = [v for v in cells if type(v) is np.ndarray] if np.ndarray in kinds else []
+            int_arrays = [v.ravel() for v in arrays if v.dtype.kind in 'iu' and v.size]
+            if int_arrays:
+                flat = np.concatenate(int_arrays)
+                ints += [int(flat.max()), int(flat.min())]
+            # int() as numpy's own integers can overflow when negated
+            if ints and max(int(max(ints)), -int(min(ints))) >= 2**31:
+                return True
+            if kinds.isdisjoint(boxes):
+                return False
+            cells = list(chain(
+                chain.from_iterable(v for v in cells if type(v) in lists),
+                chain.from_iterable(v.values() for v in cells if type(v) in dicts),
+                chain.from_iterable(v.ravel() for v in arrays if v.dtype.kind == 'O')))
+        return True
+
+    def visit(v, key, fun):
+        # apply fun(v, key) to each int and int array in a cell, where key is its
+        # path of dict keys
+        kind = type(v)
+        if kind in lists:
+            return kind([visit(x, key, fun) for x in v])
+        if kind in dicts:
+            return kind([(k, visit(x, key + (k,), fun)) for k, x in v.items()])
+        if kind is np.ndarray and v.dtype.kind == 'O' and v.ndim:
+            out = np.empty(v.shape, dtype=object)
+            for i, x in np.ndenumerate(v): out[i] = visit(x, key, fun)
+            return out
+        if is_int(kind) or (kind is np.ndarray and v.dtype.kind in 'iu'):
+            return fun(v, key)
+        return v
+
+    def exact_ints(cells):
+        largest = {}
+        def note(v, key):
+            ends = (v,) if np.ndim(v) == 0 else (v.max(), v.min()) if v.size else (0,)
+            largest[key] = max(largest.get(key, 0), *[abs(int(x)) for x in ends])
+        def convert(v, key):
+            if largest[key] < 2**31: return v
+            if type(v) is np.ndarray:
+                return v if largest[key] < 2**53 else v.astype(str)
+            return float(v) if largest[key] < 2**53 else str(int(v))
+        for v in cells: visit(v, (), note)
+        return [visit(v, (), convert) for v in cells]
+
+    changed = {}
+    for i, dtype in enumerate(df.dtypes):
+        if dtype != object: continue
+        x = df.iloc[:, i]
+        kind = pd.api.types.infer_dtype(x, skipna=True)
+        if not kind.startswith('mixed'): continue
+        cells = x.tolist()
+        if boxes.isdisjoint(map(type, cells)) or not has_big_ints(cells): continue
+        changed[i] = pd.Series(exact_ints(cells), index=x.index, dtype=object).array
+    if not changed: return df
+    out = df.copy(deep=False)
+    out.columns = range(df.shape[1])
+    for i, x in changed.items(): out[i] = x
+    out.columns = df.columns
+    return out
+")$prepare
+    reticulate::py_call(prepare, df)
+  }
+})
 
 pandas_py_to_r_frame <- function(df) {
   withCallingHandlers(
