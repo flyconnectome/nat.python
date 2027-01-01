@@ -8,6 +8,16 @@
   later ids.
 * `rids2pyint()` now passes through every numpy array. Those made with
   `reticulate::import("numpy")` used to give an empty result.
+* `pandas2df()` returns a column of dicts with a single key as a list. It used to
+  give the Python text of each dict, e.g. `"{'id': 5}"`.
+* `pandas2df()` keeps the value of integers inside list, tuple, dict and array
+  cells. Python integers of 2^31 or more were silently cut down to their low 32
+  bits (e.g. the id 720575940621039145 became 241759785), those in numpy arrays
+  were rounded from 2^53, and those in lists were an error from 2^63. They now
+  come back as `double`, or as `character` from 2^53. This applies to the default
+  in-memory conversion, not to `use_arrow = TRUE`.
+* `pandas2df()` returns `object` columns of Python `True`/`False` as logical,
+  with `NA` for blanks. They used to come back as the text `"True"`/`"False"`.
 
 # nat.python 0.3.0
 
