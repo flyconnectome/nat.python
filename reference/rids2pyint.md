@@ -15,9 +15,9 @@ rids2pyint(x, numpyarray = FALSE, usefile = NA)
 
 - x:
 
-  R ids in any form coercible to
+  R ids as a character,
   [`bit64::integer64`](https://bit64.r-lib.org/reference/bit64-package.html),
-  or a numpy array (passed through).
+  integer or numeric vector, or a numpy array (passed through).
 
 - numpyarray:
 
@@ -34,6 +34,12 @@ rids2pyint(x, numpyarray = FALSE, usefile = NA)
 
 A Python list of ints, or a numpy `int64` array when
 `numpyarray = TRUE`.
+
+## Details
+
+It is an error if any id is missing or cannot be converted exactly. The
+latter includes `numeric` ids of 2^53 or more, since these may already
+have been rounded to a different id.
 
 ## See also
 

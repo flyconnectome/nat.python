@@ -53,8 +53,8 @@ numeric) into a Python list of ints or a numpy <code>int64</code> array, via a
 
 
 <dl><dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
-<dd><p>R ids in any form coercible to <code><a href="https://bit64.r-lib.org/reference/bit64-package.html" class="external-link">bit64::integer64</a></code>, or a numpy array
-(passed through).</p></dd>
+<dd><p>R ids as a character, <code><a href="https://bit64.r-lib.org/reference/bit64-package.html" class="external-link">bit64::integer64</a></code>, integer or numeric vector,
+or a numpy array (passed through).</p></dd>
 
 
 <dt id="arg-numpyarray">numpyarray<a class="anchor" aria-label="anchor" href="#arg-numpyarray"></a></dt>
@@ -72,6 +72,12 @@ automatically based on length.</p></dd>
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A Python list of ints, or a numpy <code>int64</code> array when
 <code>numpyarray = TRUE</code>.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>It is an error if any id is missing or cannot be converted exactly.
+The latter includes <code>numeric</code> ids of 2^53 or more, since these may already
+have been rounded to a different id.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

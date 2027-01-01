@@ -2,6 +2,17 @@
 
 ## nat.python 0.3.0.9000 (development version)
 
+- [`rids2pyint()`](https://flyconnectome.github.io/nat.python/reference/rids2pyint.md)
+  now sends round `numeric` ids such as `100000` or `3e9` correctly. For
+  fewer than 10,000 ids they were written in scientific notation, so
+  Python received 1 or 3 and any later ids were dropped.
+- [`rids2pyint()`](https://flyconnectome.github.io/nat.python/reference/rids2pyint.md)
+  now gives an error when an id is missing or cannot be converted
+  exactly. Such ids used to be sent as a different id, or dropped along
+  with any later ids.
+- [`rids2pyint()`](https://flyconnectome.github.io/nat.python/reference/rids2pyint.md)
+  now passes through every numpy array. Those made with
+  `reticulate::import("numpy")` used to give an empty result.
 - [`pandas2df()`](https://flyconnectome.github.io/nat.python/reference/pandas2df.md)
   returns a column of dicts with a single key as a list. It used to give
   the Python text of each dict, e.g. `"{'id': 5}"`.

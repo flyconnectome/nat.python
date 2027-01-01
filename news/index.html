@@ -35,6 +35,12 @@
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.3.0.9000" id="natpython-0309000-development-version">nat.python 0.3.0.9000 (development version)<a class="anchor" aria-label="anchor" href="#natpython-0309000-development-version"></a></h2>
 <ul><li>
+<code><a href="../reference/rids2pyint.html">rids2pyint()</a></code> now sends round <code>numeric</code> ids such as <code>100000</code> or <code>3e9</code> correctly. For fewer than 10,000 ids they were written in scientific notation, so Python received 1 or 3 and any later ids were dropped.</li>
+<li>
+<code><a href="../reference/rids2pyint.html">rids2pyint()</a></code> now gives an error when an id is missing or cannot be converted exactly. Such ids used to be sent as a different id, or dropped along with any later ids.</li>
+<li>
+<code><a href="../reference/rids2pyint.html">rids2pyint()</a></code> now passes through every numpy array. Those made with <code>reticulate::import("numpy")</code> used to give an empty result.</li>
+<li>
 <code><a href="../reference/pandas2df.html">pandas2df()</a></code> returns a column of dicts with a single key as a list. It used to give the Python text of each dict, e.g. <code>"{'id': 5}"</code>.</li>
 <li>
 <code><a href="../reference/pandas2df.html">pandas2df()</a></code> keeps the value of integers inside list, tuple, dict and array cells. Python integers of 2^31 or more were silently cut down to their low 32 bits (e.g. the id 720575940621039145 became 241759785), those in numpy arrays were rounded from 2^53, and those in lists were an error from 2^63. They now come back as <code>double</code>, or as <code>character</code> from 2^53. This applies to the default in-memory conversion, not to <code>use_arrow = TRUE</code>.</li>
