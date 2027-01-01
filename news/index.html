@@ -45,6 +45,10 @@
 <li>
 <code><a href="../reference/pandas2df.html">pandas2df()</a></code> keeps the value of integers inside list, tuple, dict and array cells. Python integers of 2^31 or more were silently cut down to their low 32 bits (e.g. the id 720575940621039145 became 241759785), those in numpy arrays were rounded from 2^53, and those in lists were an error from 2^63. They now come back as <code>double</code>, or as <code>character</code> from 2^53. This applies to the default in-memory conversion, not to <code>use_arrow = TRUE</code>.</li>
 <li>
+<code><a href="../reference/pandas2df.html">pandas2df()</a></code> keeps large ids in columns whose label is a number, such as <code>0</code>, or is used more than once. They were rounded, or lost if the column had blanks. Frames mixing numbers and text as labels could also be an error.</li>
+<li>
+<code><a href="../reference/pandas2df.html">pandas2df()</a></code> keeps large ids in Arrow columns (<code>int64[pyarrow]</code>) that have blanks. They were rounded.</li>
+<li>
 <code><a href="../reference/pandas2df.html">pandas2df()</a></code> returns <code>object</code> columns of Python <code>True</code>/<code>False</code> as logical, with <code>NA</code> for blanks. They used to come back as the text <code>"True"</code>/<code>"False"</code>.</li>
 </ul></div>
     <div class="section level2">
