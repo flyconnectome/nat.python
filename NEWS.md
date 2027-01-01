@@ -1,5 +1,8 @@
 # nat.python 0.3.0.9000 (development version)
 
+* `rids2pyint()` now passes through every numpy array. Those made with
+  `reticulate::import("numpy")` used to give an empty result.
+
 # nat.python 0.3.0
 
 * `simple_python()` now pins the managed environment's Python interpreter to a

@@ -108,7 +108,7 @@ pyids2bit64 <- function(x, as_character = TRUE) {
 #' }
 rids2pyint <- function(x, numpyarray = FALSE, usefile = NA) {
   np <- py_np(convert = FALSE)
-  npa <- if (inherits(x, "np.ndarray")) x
+  npa <- if (inherits(x, c("np.ndarray", "numpy.ndarray"))) x
   else if (!isTRUE(usefile) && (length(x) < 1e4 || isFALSE(usefile))) {
     ids <- as.character(x)
     str <- if (length(ids) == 1) ids else paste0(ids, collapse = ",")

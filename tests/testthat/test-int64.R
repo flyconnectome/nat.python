@@ -74,3 +74,11 @@ test_that("rids2pyint round-trips R ids back through pyids2bit64", {
   # a numpy array passed in is returned as-is
   expect_identical(pyids2bit64(rids2pyint(arr, numpyarray = TRUE)), ids)
 })
+
+test_that("rids2pyint passes through arrays from any numpy import", {
+  skip_if_no_module("numpy")
+  np <- reticulate::import("numpy", convert = FALSE)
+  arr <- np$array(c("123", "456"), dtype = "int64")
+  expect_identical(pyids2bit64(rids2pyint(arr, numpyarray = TRUE)),
+                   c("123", "456"))
+})
