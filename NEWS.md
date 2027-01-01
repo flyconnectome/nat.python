@@ -19,6 +19,8 @@
 * `pandas2df()` keeps large ids in columns whose label is a number, such as `0`,
   or is used more than once. They were rounded, or lost if the column had blanks.
   Frames mixing numbers and text as labels could also be an error.
+* `pandas2df()` keeps large ids in Arrow columns (`int64[pyarrow]`) that have
+  blanks. They were rounded.
 * `pandas2df()` returns `object` columns of Python `True`/`False` as logical,
   with `NA` for blanks. They used to come back as the text `"True"`/`"False"`.
 

@@ -55,3 +55,28 @@ test_that("keep_index works when columns have a number as label", {
   expect_identical(as.character(out$index), bigids[2])
   expect_identical(as.character(out[["0"]]), bigids[1])
 })
+
+test_that("pandas2df keeps large ids in Arrow columns with blanks", {
+  skip_if_not(reticulate::py_module_available("pandas"))
+  skip_if_not(reticulate::py_module_available("pyarrow"))
+  py <- reticulate::py_run_string(local = TRUE, convert = FALSE, "
+import pandas as pd
+big = 720575940621039145
+df = pd.DataFrame({
+  'id': pd.Series([big, None, 5], dtype='int64[pyarrow]'),
+  'uid': pd.Series([big, None, 5], dtype='uint64[pyarrow]'),
+  'full': pd.Series([big, big, 5], dtype='int64[pyarrow]'),
+  'small': pd.Series([1, None, 3], dtype='int64[pyarrow]'),
+  'none': pd.Series([None, None, None], dtype='int64[pyarrow]')})
+")
+  out <- pandas2df(py$df)
+  expect_named(out, c("id", "uid", "full", "small", "none"))
+  expect_s3_class(out$id, "integer64")
+  expect_identical(as.character(out$id), c(bigids[1], NA, "5"))
+  expect_identical(as.character(out$uid), c(bigids[1], NA, "5"))
+  expect_identical(as.character(out$full), c(bigids[1], bigids[1], "5"))
+  expect_identical(out$small, c(1L, NA, 3L))
+  expect_true(all(is.na(out$none)))
+  expect_identical(pandas2df(py$df, bigint = "character")$id,
+                   c(bigids[1], NA, "5"))
+})

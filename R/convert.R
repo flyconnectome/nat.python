@@ -137,7 +137,10 @@ pandas2df_inmem <- function(df, tibble = FALSE, bigint = "auto") {
   # we run it first and filter those columns out of the frame handed to py_to_r.
   # Columns the fast path declines (returns NULL -- an all-NA column) stay in
   # the py_to_r pass and keep their native R type.
-  int_cols <- names(dtypes)[tolower(dtypes) %in% c("int64", "uint64")]
+  # Arrow-backed columns are included as reticulate makes those with missing
+  # values double, which rounds large ids.
+  int_cols <- grep("^u?int64(\\[pyarrow\\])?$", tolower(dtypes))
+  int_cols <- names(dtypes)[int_cols]
   fast_int <- list()
   for (col in int_cols) {
     conv <- classify_integer_strings(
@@ -505,6 +508,12 @@ pandas_series_character_values <- function(series) {
   # int64 rescue in pandas2df_inmem() then collapses the whole column to NA.
   # astype("str") stringifies the integer cells exactly and renders missing
   # cells as "<NA>", which the isna() mask below turns into NA.
+  # Arrow integers with missing values are also upcast by astype("str"), so they
+  # need to become nullable Int64 / UInt64 first.
+  dtype <- tolower(reticulate::py_str(series$dtype))
+  if (grepl("^u?int[0-9]+\\[pyarrow\\]$", dtype))
+    series <- reticulate::py_call(
+      series$astype, if (startsWith(dtype, "u")) "UInt64" else "Int64")
   vals <- try(py_to_r_if_needed(
     reticulate::py_call(series$astype, "str")$tolist()), silent = TRUE)
   if (inherits(vals, "try-error"))
