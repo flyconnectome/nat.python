@@ -7,8 +7,8 @@
 rids2pyint(x, numpyarray = FALSE, usefile = NA)
 }
 \arguments{
-\item{x}{R ids in any form coercible to \code{bit64::integer64}, or a numpy array
-(passed through).}
+\item{x}{R ids as a character, \code{bit64::integer64}, integer or numeric vector,
+or a numpy array (passed through).}
 
 \item{numpyarray}{If \code{TRUE}, return a numpy array; otherwise (the default) a
 Python list of ints.}

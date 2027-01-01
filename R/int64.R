@@ -90,8 +90,8 @@ pyids2bit64 <- function(x, as_character = TRUE) {
 #'   numeric) into a Python list of ints or a numpy `int64` array, via a
 #'   64-bit-exact path.
 #'
-#' @param x R ids in any form coercible to `bit64::integer64`, or a numpy array
-#'   (passed through).
+#' @param x R ids as a character, `bit64::integer64`, integer or numeric vector,
+#'   or a numpy array (passed through).
 #' @param numpyarray If `TRUE`, return a numpy array; otherwise (the default) a
 #'   Python list of ints.
 #' @param usefile Whether to marshal via a temporary binary file (robust for
@@ -109,18 +109,31 @@ pyids2bit64 <- function(x, as_character = TRUE) {
 rids2pyint <- function(x, numpyarray = FALSE, usefile = NA) {
   np <- py_np(convert = FALSE)
   npa <- if (inherits(x, c("np.ndarray", "numpy.ndarray"))) x
-  else if (!isTRUE(usefile) && (length(x) < 1e4 || isFALSE(usefile))) {
-    ids <- as.character(x)
-    str <- if (length(ids) == 1) ids else paste0(ids, collapse = ",")
-    np$fromstring(str, dtype = "i8", sep = ",")
-  } else {
-    x <- bit64::as.integer64(x)
-    tf <- tempfile(fileext = ".bin")
-    on.exit(unlink(tf))
-    writeBin(unclass(x), tf, size = 8L)
-    np$fromfile(tf, dtype = "i8")
+  else {
+    ids <- rids2int64(x)
+    if (!isTRUE(usefile) && (length(ids) < 1e4 || isFALSE(usefile))) {
+      np$fromstring(paste0(as.character(ids), collapse = ","), dtype = "i8",
+                    sep = ",")
+    } else {
+      tf <- tempfile(fileext = ".bin")
+      on.exit(unlink(tf))
+      writeBin(unclass(ids), tf, size = 8L)
+      np$fromfile(tf, dtype = "i8")
+    }
   }
   if (isTRUE(numpyarray)) npa else reticulate::py_call(npa$tolist)
+}
+
+#' Convert R ids to integer64
+#'
+#' @details Going through `integer64` matters for doubles, since
+#'   `as.character(1e5)` is `"1e+05"`, which numpy reads as 1.
+#' @noRd
+rids2int64 <- function(x) {
+  if (is.list(x))
+    x <- unlist(lapply(x, function(id) as.character(rids2int64(id))))
+  if (!is.numeric(x)) x <- as.character(x)
+  bit64::as.integer64(x)
 }
 
 #' Convert 64-bit integer ids to raw bytes
