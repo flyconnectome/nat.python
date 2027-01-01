@@ -245,3 +245,146 @@ test_that("pandas2df converts Arrow-backed integer id columns", {
   expect_s3_class(out$id, "integer64")
   expect_identical(as.character(out$id), ids)
 })
+
+# A DataFrame with one object column `x`, from the Python source of its cells.
+object_df <- function(cells) {
+  reticulate::py_run_string(local = TRUE, convert = FALSE, paste0("
+import numpy as np, pandas as pd
+df = pd.DataFrame({'x': pd.Series(", cells, ", dtype=object)})"))$df
+}
+
+test_that("pandas2df returns dicts with a single key as lists", {
+  skip_if_no_module("pandas")
+  # not the Python text of each dict
+  expect_identical(pandas2df(object_df("[{'id': 5}, None]"))$x,
+                   list(list(id = 5L), NULL))
+})
+
+test_that("pandas2df keeps integers inside list cells exact", {
+  skip_if_no_module("pandas")
+  x <- function(cells, ...) pandas2df(object_df(cells), ...)$x
+
+  # from 2^53: character, for every integer in the column
+  a <- "720575940621039145"
+  expect_identical(x("[[720575940621039145, 1], [5], [], None]"),
+                   list(c(a, "1"), "5", list(), NULL))
+  expect_identical(x("[[9007199254740992], [-9007199254740992]]"),
+                   list("9007199254740992", "-9007199254740992"))
+  # numpy integers, including the most negative one, which has no opposite
+  expect_identical(x("[[np.int64(-2**63)], [np.uint8(5)]]"),
+                   list("-9223372036854775808", "5"))
+  # beyond the 64-bit range, which used to be an error
+  expect_identical(x("[[2**70], [1]]"), list("1180591620717411303424", "1"))
+  # from 2^31: double
+  expect_identical(x("[[2147483648, 2], [9007199254740991]]"),
+                   list(c(2147483648, 2), 9007199254740991))
+  # smaller integers are still integer
+  expect_identical(x("[[2147483647, -2147483647], [3]]"),
+                   list(c(2147483647L, -2147483647L), 3L))
+  # never integer64, which would not survive unlist()
+  for (bigint in c("auto", "integer64", "character"))
+    expect_identical(unlist(x("[[720575940621039145], [1]]", bigint = bigint)),
+                     c(a, "1"))
+})
+
+test_that("pandas2df keeps integers inside other containers exact", {
+  skip_if_no_module("pandas")
+  x <- function(cells) pandas2df(object_df(cells))$x
+  a <- "720575940621039145"
+
+  expect_identical(x("[(720575940621039145,), (1, 2)]"),
+                   list(list(a), list("1", "2")))
+  # a dict with a single key is still a list, not its Python text
+  expect_identical(x("[{'id': 720575940621039145}, {'id': 2}]"),
+                   list(list(id = a), list(id = "2")))
+  # dict keys are independent of each other
+  expect_identical(x("[{'id': 720575940621039145, 'n': 1}, {'id': 2, 'n': 3}]"),
+                   list(list(id = a, n = 1L), list(id = "2", n = 3L)))
+  expect_identical(x("[[{'id': 720575940621039145, 'n': 1}], [{'id': 2}]]"),
+                   list(list(list(id = a, n = 1L)), list(list(id = "2"))))
+  # other values in the same cells are untouched
+  expect_identical(x("[['b', 720575940621039145, True, 0.5, None], ['c']]"),
+                   list(list("b", a, TRUE, 0.5, NULL), "c"))
+})
+
+test_that("pandas2df keeps integers in array cells exact, and their shape", {
+  skip_if_no_module("pandas")
+  # one array per cell, which the pd.Series() constructor would not always allow
+  x <- function(cells) pandas2df(reticulate::py_run_string(
+    local = TRUE, convert = FALSE, paste0("
+import numpy as np, pandas as pd
+cells = ", cells, "
+x = pd.Series([None] * len(cells), dtype=object)
+for i, v in enumerate(cells): x.iat[i] = v
+df = pd.DataFrame({'x': x})"))$df)$x
+  a <- "720575940621039145"
+
+  expect_identical(x("[np.array([720575940621039145, 1]), np.array([2])]"),
+                   list(array(c(a, "1")), array("2")))
+  expect_identical(x("[np.array([[720575940621039145, 1], [2, 3]])]"),
+                   list(matrix(c(a, "2", "1", "3"), 2)))
+  # exact as double, so left to reticulate
+  expect_identical(x("[np.array([[3000000000, 1], [2, 3]])]"),
+                   list(matrix(c(3e9, 2, 1, 3), 2)))
+  # a big id does not disturb an array under another key
+  expect_identical(
+    x("[{'id': 720575940621039145, 'box': np.array([[1, 2], [3, 4]])}]"),
+    list(list(id = a, box = matrix(c(1, 3, 2, 4), 2))))
+  # a big scalar beside an array of small integers
+  expect_identical(x("[720575940621039145, np.array([1, 2])]"),
+                   list(a, array(c("1", "2"))))
+  expect_identical(x("[3000000000, np.array([1, 2])]"),
+                   list(3e9, array(c(1, 2))))
+})
+
+test_that("pandas2df leaves columns without big nested integers alone", {
+  skip_if_no_module("pandas")
+  x <- function(cells) pandas2df(object_df(cells))$x
+  expect_identical(x("[['a', 'b'], ['c']]"), list(c("a", "b"), "c"))
+  expect_identical(x("[[0.5], [1.5, 2.5]]"), list(0.5, c(1.5, 2.5)))
+  # a DataFrame in a cell is still read as text, where its ids are exact
+  expect_match(x("[pd.DataFrame({'a': [720575940621039145]}), None]")[1],
+               "720575940621039145")
+  # scalars mixed with text are not containers
+  expect_identical(x("[3000000000, 'a']"), c("3000000000", "a"))
+
+  df <- object_df("[[720575940621039145], [1]]")
+  before <- reticulate::py_str(df)
+  pandas2df(df)
+  expect_identical(reticulate::py_str(df), before)
+})
+
+test_that("rewriting object columns keeps index, labels and column order", {
+  skip_if_no_module("pandas")
+  df <- reticulate::py_run_string(local = TRUE, convert = FALSE, "
+import pandas as pd
+df = pd.DataFrame({'s': ['u', 'v'], 'l': [[2**60], [1]], 'i': [2**60, 1],
+                   'd': pd.to_datetime(['2020-01-01', '2020-01-02'])},
+                  index=pd.Index([7, 7], name='key'))")$df
+  # reticulate warns that it cannot use the repeated index as row names
+  out <- suppressWarnings(pandas2df(df))
+  expect_named(out, c("s", "l", "i", "d"))
+  expect_identical(out$l, list("1152921504606846976", "1"))
+  expect_s3_class(out$i, "integer64")
+  expect_s3_class(out$d, "POSIXct")
+  expect_identical(pandas2df(df, keep_index = TRUE)$key, c(7L, 7L))
+})
+
+test_that("pandas2df converts object columns of True/False to logical", {
+  skip_if_no_module("pandas")
+  x <- function(cells) pandas2df(object_df(cells))$x
+  expect_identical(x("[True, None, False]"), c(TRUE, NA, FALSE))
+  expect_identical(x("[True, float('nan')]"), c(TRUE, NA))
+  expect_identical(x("[True, False]"), c(TRUE, FALSE))
+  expect_identical(x("[np.bool_(True), pd.NA]"), c(TRUE, NA))
+  # text and mixed columns are not logical
+  expect_identical(x("['True', 'False', None]"), c("True", "False", NA))
+  expect_identical(x("[True, 'x']"), c("True", "x"))
+
+  # pandas copies `attrs` to each column, and joining columns compares them
+  df <- reticulate::py_run_string(local = TRUE, convert = FALSE, "
+import numpy as np, pandas as pd
+df = pd.DataFrame({'i': [1, 2], 'x': pd.Series([True, None], dtype=object)})
+df.attrs['resolution'] = np.array([4, 4, 40])")$df
+  expect_identical(pandas2df(df), data.frame(i = 1:2, x = c(TRUE, NA)))
+})
